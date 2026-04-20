@@ -1,0 +1,46 @@
+input FindDevicesInput {
+  brandId: Int
+  typeId: Int
+  page: Int
+  limit: Int
+  search: String
+  sort: String
+}
+
+type Brand {
+  id: Int
+  name: String
+}
+type Image {
+  id: Int
+  original: String
+      webp: String
+      imageTitle: String
+      imageAlt: String
+}
+
+type Type {
+  id: Int
+  name: String
+}
+
+type Device {
+  id: Int
+  name: String
+  price: Int
+  rating: Int
+  brand: Brand
+  type: Type
+  images: [Image]
+}
+
+type DeviceList {
+  count: Int
+  page: Int
+  limit: Int
+  results: [Device]
+}
+
+type Query {
+  devices(input: FindDevicesInput): DeviceList
+}
