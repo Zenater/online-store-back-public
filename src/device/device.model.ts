@@ -45,9 +45,6 @@ export class Device extends Model<Device, DeviceCreationAttrs> {
   @Column({ type: DataType.INTEGER, defaultValue: 0 })
   declare rating: number;
 
-  /*  @Column({ type: DataType.JSONB })
-  declare images: Image[];*/
-
   @ForeignKey(() => Brand)
   @Column
   declare brandId: number;
@@ -79,4 +76,11 @@ export class Device extends Model<Device, DeviceCreationAttrs> {
 
   @HasMany(() => DeviceImage)
   declare images: DeviceImage[];
+
+  @ForeignKey(() => DeviceImage)
+  @Column({ type: DataType.INTEGER, allowNull: true })
+  declare mainImageId: number;
+
+  @BelongsTo(() => DeviceImage, 'mainImageId')
+  declare mainImage: DeviceImage;
 }

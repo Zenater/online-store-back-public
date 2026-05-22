@@ -4,10 +4,11 @@ import { DeviceImagesController } from './device-images.controller';
 import { SequelizeModule } from '@nestjs/sequelize';
 import { FilesModule } from '../files/files.module';
 import { DeviceImage } from './device-images.model';
+import { Device } from '../device/device.model';
 
 @Module({
   imports: [
-    SequelizeModule.forFeature([DeviceImage]),
+    SequelizeModule.forFeature([DeviceImage, Device]),
     FilesModule,
     // forwardRef(() => DeviceModule), // если есть круговая зависимость
   ],

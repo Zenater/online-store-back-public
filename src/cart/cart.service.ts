@@ -1,5 +1,6 @@
 import {
   BadRequestException,
+  ConflictException,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -8,6 +9,7 @@ import { CartItem } from './models/cart-item.model';
 import { Cart } from './models/cart.model';
 import { Device } from '../device/device.model';
 import { Sequelize } from 'sequelize-typescript';
+import { CartGateway } from './ cart.gateway';
 
 @Injectable()
 export class CartService {
@@ -16,6 +18,7 @@ export class CartService {
     @InjectModel(CartItem) private cartItemModel: typeof CartItem,
     @InjectModel(Device) private deviceModel: typeof Device,
     private sequelize: Sequelize,
+    private readonly cartGateway: CartGateway,
   ) {}
 
   async getOrCreateCart(userId: number) {
@@ -34,7 +37,16 @@ export class CartService {
       include: [
         {
           model: CartItem,
-          include: [Device],
+          include: [
+            {
+              model: Device,
+              include: [
+                {
+                  association: 'mainImage',
+                },
+              ],
+            },
+          ],
         },
       ],
     });
@@ -46,12 +58,19 @@ export class CartService {
       };
     }
 
-    const items = cart.items.map((item) => ({
-      id: item.id,
-      deviceId: item.deviceId,
-      quantity: item.quantity,
-      price: item.device.price,
-    }));
+    const items = cart.items
+      .map((item) => {
+        return {
+          id: item.id,
+          deviceId: item.deviceId,
+          quantity: item.quantity,
+          stock: item.device.stock,
+          price: item.device.price,
+          name: item.device.name,
+          mainImage: item.device.mainImage,
+        };
+      })
+      .sort((a, b) => a.deviceId - b.deviceId);
 
     const count = items.reduce((sum, item) => sum + item.quantity, 0);
 
@@ -73,78 +92,153 @@ export class CartService {
     }
 
     const device = await this.deviceModel.findByPk(deviceId);
-    if (!device) throw new NotFoundException('Device not found');
 
-    return this.sequelize.transaction(async (t) => {
+    if (!device) {
+      throw new NotFoundException('Device not found');
+    }
+
+    await this.sequelize.transaction(async (t) => {
       const cart = await this.getOrCreateCart(userId);
 
       const existingItem = await this.cartItemModel.findOne({
-        where: { cartId: cart.id, deviceId },
+        where: {
+          cartId: cart.id,
+          deviceId,
+        },
         transaction: t,
       });
 
-      if (existingItem) {
-        existingItem.quantity += quantity;
-        return existingItem.save({ transaction: t });
+      const currentQty = existingItem?.quantity ?? 0;
+
+      const newQty = currentQty + quantity;
+
+      if (device.stock === 0 || newQty > device.stock) {
+        throw new ConflictException(
+          device.stock === 0
+            ? 'Product is out of stock'
+            : `Maximum available quantity is ${device.stock}`,
+        );
       }
 
-      return this.cartItemModel.create(
-        {
-          cartId: cart.id,
-          deviceId,
-          quantity,
-        },
-        { transaction: t },
-      );
+      if (existingItem) {
+        existingItem.quantity = newQty;
+
+        await existingItem.save({
+          transaction: t,
+        });
+      } else {
+        await this.cartItemModel.create(
+          {
+            cartId: cart.id,
+            deviceId,
+            quantity,
+          },
+          {
+            transaction: t,
+          },
+        );
+      }
     });
+
+    const fullCart = await this.getCart(userId);
+
+    this.cartGateway.emitCartUpdate(userId, fullCart);
+
+    return fullCart;
   }
 
   async updateItem(userId: number, deviceId: number, quantity: number) {
-    if (quantity < 0) {
-      throw new BadRequestException('Quantity must be >= 0');
+    if (quantity <= 0) {
+      throw new BadRequestException('Quantity must be > 0');
     }
 
-    return this.sequelize.transaction(async (t) => {
+    const device = await this.deviceModel.findByPk(deviceId);
+
+    if (!device) {
+      throw new NotFoundException('Device not found');
+    }
+
+    if (device.stock === 0 || quantity > device.stock) {
+      throw new ConflictException(
+        device.stock === 0
+          ? 'Товар отсутствует на складе'
+          : `Максимально доступное количество составляет ${device.stock}`,
+      );
+    }
+
+    await this.sequelize.transaction(async (t) => {
       const cart = await this.getOrCreateCart(userId);
 
       const item = await this.cartItemModel.findOne({
-        where: { cartId: cart.id, deviceId },
+        where: {
+          cartId: cart.id,
+          deviceId,
+        },
         transaction: t,
       });
 
-      if (!item) throw new NotFoundException('Item not found');
-
-      if (quantity === 0) {
-        await item.destroy({ transaction: t });
-        return { removed: true };
+      if (!item) {
+        throw new NotFoundException('Cart item not found');
       }
 
       item.quantity = quantity;
-      return item.save({ transaction: t });
+
+      await item.save({
+        transaction: t,
+      });
     });
+
+    const fullCart = await this.getCart(userId);
+
+    this.cartGateway.emitCartUpdate(userId, fullCart);
+
+    return fullCart;
   }
 
   async removeItem(userId: number, deviceId: number) {
-    const cart = await this.getOrCreateCart(userId);
+    await this.sequelize.transaction(async (t) => {
+      const cart = await this.getOrCreateCart(userId);
 
-    const item = await this.cartItemModel.findOne({
-      where: { cartId: cart.id, deviceId },
+      const item = await this.cartItemModel.findOne({
+        where: {
+          cartId: cart.id,
+          deviceId,
+        },
+        transaction: t,
+      });
+
+      if (!item) {
+        throw new NotFoundException('Item not found');
+      }
+
+      await item.destroy({
+        transaction: t,
+      });
     });
 
-    if (!item) throw new NotFoundException('Item not found');
+    const fullCart = await this.getCart(userId);
 
-    await item.destroy();
+    this.cartGateway.emitCartUpdate(userId, fullCart);
 
-    return { success: true };
+    return fullCart;
   }
 
   async clearCart(userId: number) {
-    const cart = await this.getOrCreateCart(userId);
+    await this.sequelize.transaction(async (t) => {
+      const cart = await this.getOrCreateCart(userId);
 
-    await this.cartItemModel.destroy({
-      where: { cartId: cart.id },
+      await this.cartItemModel.destroy({
+        where: {
+          cartId: cart.id,
+        },
+        transaction: t,
+      });
     });
 
-    return { success: true };
+    const fullCart = await this.getCart(userId);
+
+    this.cartGateway.emitCartUpdate(userId, fullCart);
+
+    return fullCart;
   }
 }

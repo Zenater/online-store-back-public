@@ -1,5 +1,4 @@
-require('dotenv').config();
-
+require('dotenv').config({ path: '.development.env' });
 module.exports = {
   development: {
     dialect: 'postgres',

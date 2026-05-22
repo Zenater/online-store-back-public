@@ -88,6 +88,10 @@ export class DeviceService {
           as: 'images',
           separate: true,
         },
+        {
+          model: DeviceImage,
+          as: 'mainImage',
+        },
       ],
     });
 

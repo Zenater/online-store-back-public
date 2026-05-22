@@ -3,6 +3,7 @@ import { InjectModel } from '@nestjs/sequelize';
 import { DeviceImage } from './device-images.model';
 import { CreateDeviceImageDto } from './dto/create-device-image.dto';
 import { FilesService } from '../files/files.service';
+import { Device } from '../device/device.model';
 
 type DeviceImageCreateInput = {
   deviceId: number;
@@ -17,6 +18,8 @@ export class DeviceImagesService {
   constructor(
     @InjectModel(DeviceImage)
     private deviceImagesRepository: typeof DeviceImage,
+    @InjectModel(Device)
+    private deviceRepository: typeof Device,
     private fileService: FilesService,
   ) {}
 
@@ -75,6 +78,8 @@ export class DeviceImagesService {
   async sync(deviceId: number, body: any, files: Express.Multer.File[]) {
     const images = body.images ?? [];
 
+    const mainImageId = body.mainImageId ? Number(body.mainImageId) : null;
+
     const fileMap = new Map<number, Express.Multer.File>();
 
     files.forEach((file) => {
@@ -124,7 +129,7 @@ export class DeviceImagesService {
           image.imageAlt = img.imageAlt ?? image.imageAlt;
         }
 
-        image.sortOrder = Number(img.sortOrder) ?? image.sortOrder
+        image.sortOrder = Number(img.sortOrder) ?? image.sortOrder;
 
         await image.save();
         result.push(image);
@@ -142,12 +147,30 @@ export class DeviceImagesService {
         const created = await this.deviceImagesRepository.create({
           deviceId,
           ...fileData,
+          sortOrder: Number(img.sortOrder) ?? 0,
         } as any);
 
         result.push(created);
       }
     }
 
-    return result;
+    let finalMainImageId: number | undefined = undefined;
+    let mainImageObject = result.find((i) => i.id === mainImageId);
+
+    if (mainImageId && mainImageObject) {
+      finalMainImageId = mainImageId;
+    } else if (result.length > 0) {
+      finalMainImageId = result[0].id;
+    }
+
+    await this.deviceRepository.update(
+      { mainImageId: finalMainImageId },
+      { where: { id: deviceId } },
+    );
+
+    return {
+      images: result,
+      mainImage: mainImageObject,
+    };
   }
 }

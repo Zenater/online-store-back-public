@@ -43,18 +43,20 @@ export class DeviceImage extends Model<DeviceImage> {
   })
   declare sortOrder?: number;
 
-  get image() {
+/*  get image() {
     return { original: this.original, webp: this.webp };
-  }
+  }*/
 
   toJSON() {
     return {
       id: this.id,
-      image: this.image,
+      // image: this.image,
       imageTitle: this.imageTitle,
       imageAlt: this.imageAlt,
-      deviceId: this.deviceId,
-      sortOrder: this.sortOrder,
+      // deviceId: this.deviceId,
+      original: this.original,
+      webp: this.webp,
+      // sortOrder: this.sortOrder,
     };
   }
 }

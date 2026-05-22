@@ -29,6 +29,7 @@ import { ApolloDriver, ApolloDriverConfig } from '@nestjs/apollo';
 import { CartModule } from './cart/cart.module';
 import { CartItem } from './cart/models/cart-item.model';
 import { Cart } from './cart/models/cart.model';
+import { OrdersModule } from './orders/orders.module';
 
 @Module({
   controllers: [],
@@ -74,6 +75,7 @@ import { Cart } from './cart/models/cart.model';
       ],
       //сиквалайз создавал таблицы в бд на основе моделей
       autoLoadModels: true,
+      synchronize: false,
     }),
     UsersModule,
     RolesModule,
@@ -86,6 +88,7 @@ import { Cart } from './cart/models/cart.model';
     DeviceImagesModule,
     PaymentModule,
     CartModule,
+    OrdersModule,
   ],
 })
 export class AppModule {}

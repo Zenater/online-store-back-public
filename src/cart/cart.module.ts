@@ -6,6 +6,7 @@ import { Cart } from './models/cart.model';
 import { CartItem } from './models/cart-item.model';
 import { Device } from '../device/device.model';
 import { AuthModule } from '../auth/auth.module';
+import { CartGateway } from './ cart.gateway';
 
 @Module({
   imports: [
@@ -13,6 +14,7 @@ import { AuthModule } from '../auth/auth.module';
     forwardRef(() => AuthModule),
   ],
   controllers: [CartController],
-  providers: [CartService],
+  providers: [CartService, CartGateway],
+  exports: [CartGateway],
 })
 export class CartModule {}
